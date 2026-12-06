@@ -51,6 +51,12 @@ function App() {
   // Search query state for filtering inventory table
   const [searchTerm, setSearchTerm] = useState('');
 
+  // States for daily expenses and net profit calculation
+  const [expenses, setExpenses] = useState([]);
+  const [totalExpense, setTotalExpense] = useState(0);
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseNote, setExpenseNote] = useState('');
+
   // State to store the selected date for revenue filtering (defaults to today in YYYY-MM-DD format)
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -132,6 +138,18 @@ function App() {
           setToken('');
         }
       });
+
+    // Also fetch daily expenses for the selected date
+    axios.get(`${API_BASE_URL}/api/expenses`, {
+      params: { date: dateToFetch }
+    })
+      .then(res => {
+        if (res.data.success) {
+          setTotalExpense(res.data.total_expense);
+          setExpenses(res.data.data);
+        }
+      })
+      .catch(err => console.error("Error fetching expenses:", err));
   };
 
   // Run fetchFruits when the component mounts
@@ -243,6 +261,38 @@ function App() {
         console.error("Error updating fruit:", error);
         alert("Có lỗi xảy ra khi cập nhật trái cây.");
       });
+  };
+
+    const handleAddExpense = (e) => {
+    e.preventDefault();
+    if (!expenseAmount || !expenseNote) {
+      alert("Vui lòng nhập số tiền vốn và nội dung chi!");
+      return;
+    }
+
+    axios.post(`${API_BASE_URL}/api/expenses`, {
+      amount: parseInt(expenseAmount),
+      note: expenseNote
+    })
+      .then(res => {
+        if (res.data.success) {
+          setExpenseAmount('');
+          setExpenseNote('');
+          fetchRevenueReport(selectedDate);
+        }
+      })
+      .catch(() => alert("Lỗi khi lưu khoản chi!"));
+  };
+
+  const handleDeleteExpense = (id) => {
+    if (window.confirm("Bạn muốn xóa khoản chi phí này?")) {
+      axios.delete(`${API_BASE_URL}/api/expenses/${id}`)
+        .then(res => {
+          if (res.data.success) {
+            fetchRevenueReport(selectedDate);
+          }
+        });
+    }
   };
 
   // If no token exists, render the Login Screen and block access to Admin Dashboard
@@ -592,6 +642,23 @@ function App() {
                 </h2>
               </div>
             </div>
+            {/* Net Profit & Expense Summary Cards */}
+            <div className="col-12 col-md-6">
+              <div className="card shadow-sm border-warning text-center p-3 h-100 bg-light">
+                <h6 className="text-muted fw-bold text-uppercase">Tiền Vốn / Chi Phí Trong Ngày</h6>
+                <h2 className="text-warning fw-bold my-2">
+                  - {totalExpense.toLocaleString('vi-VN')} đ
+                </h2>
+              </div>
+            </div>
+            <div className="col-12 col-md-6">
+              <div className="card shadow-sm border-dark text-center p-3 h-100 bg-success bg-opacity-10">
+                <h6 className="text-dark fw-bold text-uppercase">Lợi Nhuận Thực Tế (Lời Ròng)</h6>
+                <h2 className={`fw-bold my-2 ${(revenueSummary.total_revenue - totalExpense) >= 0 ? 'text-success' : 'text-danger'}`}>
+                  {(revenueSummary.total_revenue - totalExpense).toLocaleString('vi-VN')} đ
+                </h2>
+              </div>
+            </div>
           </div>
 
           {/* Detailed Table of Today's Orders */}
@@ -637,6 +704,75 @@ function App() {
                         </td>
                         <td className="text-muted small">
                           {new Date(order.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+                    {/* Daily Expenses Section */}
+          <div className="card shadow-sm p-4 mt-4 border-warning">
+            <h4 className="text-dark fw-bold mb-3">Ghi Nhận Tiền Vốn / Chi Phí Nhập Hàng</h4>
+            <form onSubmit={handleAddExpense} className="row g-2 mb-4">
+              <div className="col-12 col-md-4">
+                <input
+                  type="number"
+                  className="form-control"
+                  placeholder="Số tiền chi (VD: 500000)"
+                  value={expenseAmount}
+                  onChange={(e) => setExpenseAmount(e.target.value)}
+                />
+              </div>
+              <div className="col-12 col-md-6">
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Nội dung chi (VD: Lấy 15kg Xoài, Tiền túi bóng...)"
+                  value={expenseNote}
+                  onChange={(e) => setExpenseNote(e.target.value)}
+                />
+              </div>
+              <div className="col-12 col-md-2">
+                <button type="submit" className="btn btn-warning w-100 fw-bold">
+                  + Ghi Chi Phí
+                </button>
+              </div>
+            </form>
+
+            <div className="table-responsive">
+              <table className="table table-hover align-middle">
+                <thead className="table-warning">
+                  <tr>
+                    <th>Nội Dung Khoản Chi</th>
+                    <th>Số Tiền Chi</th>
+                    <th>Thời Gian</th>
+                    <th className="text-center">Xóa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expenses.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" className="text-center text-muted py-3">
+                        Chưa có khoản chi phí nào trong ngày này.
+                      </td>
+                    </tr>
+                  ) : (
+                    expenses.map((exp) => (
+                      <tr key={exp.id}>
+                        <td className="fw-semibold">{exp.note}</td>
+                        <td className="text-danger fw-bold">{exp.amount.toLocaleString('vi-VN')} đ</td>
+                        <td className="text-muted small">
+                          {new Date(exp.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                        </td>
+                        <td className="text-center">
+                          <button
+                            className="btn btn-outline-danger btn-sm"
+                            onClick={() => handleDeleteExpense(exp.id)}
+                          >
+                            Xóa
+                          </button>
                         </td>
                       </tr>
                     ))
