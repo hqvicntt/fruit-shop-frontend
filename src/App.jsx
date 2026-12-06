@@ -48,6 +48,9 @@ function App() {
   const [lowStockThreshold, setLowStockThreshold] = useState('');
   const [editLowStockThreshold, setEditLowStockThreshold] = useState('');
 
+  // Search query state for filtering inventory table
+  const [searchTerm, setSearchTerm] = useState('');
+
   // State to store the selected date for revenue filtering (defaults to today in YYYY-MM-DD format)
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -289,6 +292,19 @@ function App() {
     return parseFloat(fruit.stock) < effectiveThreshold;
   });
 
+  // Filter fruits by name (case-insensitive & Vietnamese accent-insensitive)
+  const filteredFruits = fruits.filter((fruit) => {
+    if (!searchTerm.trim()) return true;
+    const normalize = (str) =>
+      str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase();
+    return normalize(fruit.name).includes(normalize(searchTerm.trim()));
+  });
+
   return (
     <div className="container my-5">
       <div className="d-flex justify-content-end mb-2">
@@ -436,6 +452,27 @@ function App() {
             <div className="col-12 col-lg-8">
               <div className="card shadow-sm p-4">
                 <h4 className="text-dark fw-bold mb-4">Danh Sách Kho Hàng Hiện Tại</h4>
+                <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
+                  <h4 className="text-dark fw-bold mb-0">Danh Sách Kho Hàng Hiện Tại</h4>
+                  <div className="input-group" style={{ maxWidth: '300px' }}>
+                    <input
+                      type="text"
+                      className="form-control border-success"
+                      placeholder="Tìm tên trái cây..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                    {searchTerm && (
+                      <button
+                        className="btn btn-outline-secondary"
+                        type="button"
+                        onClick={() => setSearchTerm('')}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
                 <div className="table-responsive">
                   <table className="table table-hover align-middle">
                     <thead className="table-success">
@@ -448,7 +485,7 @@ function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {fruits.map((fruit) => {
+                      {filteredFruits.map((fruit) => {
                         const effectiveThreshold =
                           fruit.low_stock_threshold !== null && fruit.low_stock_threshold !== undefined
                             ? parseFloat(fruit.low_stock_threshold)
