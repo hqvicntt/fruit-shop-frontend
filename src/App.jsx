@@ -57,6 +57,13 @@ function App() {
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseNote, setExpenseNote] = useState('');
 
+  // Cumulative all-time break-even tracking state
+  const [overallSummary, setOverallSummary] = useState({
+    all_time_revenue: 0,
+    all_time_expense: 0,
+    net_balance: 0
+  });
+
   // State to store the selected date for revenue filtering (defaults to today in YYYY-MM-DD format)
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -150,6 +157,15 @@ function App() {
         }
       })
       .catch(err => console.error("Error fetching expenses:", err));
+    
+    // Fetch cumulative all-time break-even status
+    axios.get(`${API_BASE_URL}/api/overall-summary`)
+      .then(res => {
+        if (res.data.success) {
+          setOverallSummary(res.data);
+        }
+      })
+      .catch(err => console.error("Error fetching overall summary:", err));
   };
 
   // Run fetchFruits when the component mounts
@@ -591,6 +607,38 @@ function App() {
       ) : (
         // Today's Revenue Report Dashboard
         <div>
+                    {/* Cumulative Break-Even Tracking Banner (All-Time) */}
+          <div className={`card shadow-sm p-4 mb-4 border-2 ${overallSummary.net_balance >= 0 ? 'border-success bg-success bg-opacity-10' : 'border-danger bg-danger bg-opacity-10'}`}>
+            <div className="row align-items-center text-center text-md-start">
+              <div className="col-12 col-md-7">
+                <h5 className="fw-bold text-uppercase mb-1">
+                  📊 Theo Dõi Hoàn Vốn Tích Lũy (Từ Lúc Nhập Hàng Đến Nay)
+                </h5>
+                <p className="mb-0 text-muted">
+                  Tổng tiền vốn đã bỏ ra: <strong className="text-dark">{overallSummary.all_time_expense.toLocaleString('vi-VN')} đ</strong> | 
+                  Tổng doanh thu bán được: <strong className="text-primary">{overallSummary.all_time_revenue.toLocaleString('vi-VN')} đ</strong>
+                </p>
+              </div>
+              <div className="col-12 col-md-5 text-center text-md-end mt-3 mt-md-0">
+                {overallSummary.net_balance < 0 ? (
+                  <div>
+                    <span className="badge bg-danger fs-6 mb-1">Chưa hoàn vốn</span>
+                    <h3 className="text-danger fw-bold mb-0">
+                      Còn thiếu: {Math.abs(overallSummary.net_balance).toLocaleString('vi-VN')} đ
+                    </h3>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="badge bg-success fs-6 mb-1">🎉 Đã hoàn đủ vốn!</span>
+                    <h3 className="text-success fw-bold mb-0">
+                      Lời tích lũy: +{overallSummary.net_balance.toLocaleString('vi-VN')} đ
+                    </h3>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Date Filter Bar */}
           <div className="card shadow-sm p-3 mb-4 bg-light">
             <div className="row align-items-center">
