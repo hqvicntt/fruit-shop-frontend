@@ -38,6 +38,16 @@ function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
+  // Global low-stock warning threshold (defaults to 3.0 kg, persisted in localStorage)
+  const [globalThreshold, setGlobalThreshold] = useState(() => {
+    const saved = localStorage.getItem('global_low_stock_threshold');
+    return saved ? parseFloat(saved) : 3.0;
+  });
+
+  // States for optional per-fruit custom threshold in Add & Edit forms
+  const [lowStockThreshold, setLowStockThreshold] = useState('');
+  const [editLowStockThreshold, setEditLowStockThreshold] = useState('');
+
   // State to store the selected date for revenue filtering (defaults to today in YYYY-MM-DD format)
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
@@ -140,7 +150,8 @@ function App() {
     const newFruit = {
       name: name,
       price: parseInt(price),
-      stock: parseFloat(stock)
+      stock: parseFloat(stock),
+      low_stock_threshold: lowStockThreshold !== '' ? parseFloat(lowStockThreshold) : null
     };
 
     // Send a POST request to the Laravel backend
@@ -152,6 +163,7 @@ function App() {
           setName('');
           setPrice('');
           setStock('');
+          setLowStockThreshold('');
           // Refresh the fruit list
           fetchFruits();
         }
@@ -189,6 +201,11 @@ function App() {
     setEditName(fruit.name);
     setEditPrice(fruit.price);
     setEditStock(fruit.stock);
+    setEditLowStockThreshold(
+      fruit.low_stock_threshold !== null && fruit.low_stock_threshold !== undefined
+        ? fruit.low_stock_threshold
+        : ''
+    );
   };
 
   // Handle updating fruit data via API
@@ -203,7 +220,8 @@ function App() {
     const updatedData = {
       name: editName,
       price: parseInt(editPrice),
-      stock: parseFloat(editStock)
+      stock: parseFloat(editStock),
+      low_stock_threshold: editLowStockThreshold !== '' ? parseFloat(editLowStockThreshold) : null
     };
 
     // Send a PUT request to update the product in MySQL
@@ -262,6 +280,14 @@ function App() {
     );
   }
 
+  // Count how many fruits are currently below their effective low-stock threshold
+  const lowStockFruits = fruits.filter((fruit) => {
+    const effectiveThreshold =
+      fruit.low_stock_threshold !== null && fruit.low_stock_threshold !== undefined
+        ? parseFloat(fruit.low_stock_threshold)
+        : globalThreshold;
+    return parseFloat(fruit.stock) < effectiveThreshold;
+  });
 
   return (
     <div className="container my-5">
@@ -295,105 +321,186 @@ function App() {
         </div>
       </div>
 
-      {activeTab === 'inventory' ? (
-        <div className="row g-5">
-        {/* Left Column: Add New Fruit Form */}
-        <div className="col-12 col-lg-4">
-          <div className="card shadow-sm p-4 border-success">
-            <h4 className="text-success fw-bold mb-4">Thêm Trái Cây Mới</h4>
-            <form onSubmit={handleSubmit}>
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Tên trái cây</label>
-                <input 
-                  type="text" 
-                  className="form-control" 
-                  placeholder="Ví dụ: Xoài Cát, Măng Cụt..." 
-                  value={name}
-                  onChange={(e) => setName(e.target.value)} // Update state on typing
-                />
+            {activeTab === 'inventory' ? (
+        <div>
+          {/* Low-Stock Summary Banner & Global Threshold Setting */}
+          <div className="row g-3 mb-4 align-items-stretch">
+            <div className="col-12 col-md-7">
+              <div className={`card h-100 shadow-sm border-${lowStockFruits.length > 0 ? 'danger' : 'success'}`}>
+                <div className="card-body d-flex justify-content-between align-items-center">
+                  <div>
+                    <h6 className="text-uppercase fw-bold text-muted mb-1">
+                      Số Mặt Hàng Cần Nhập Gấp
+                    </h6>
+                    <h2 className={`fw-bold mb-0 ${lowStockFruits.length > 0 ? 'text-danger' : 'text-success'}`}>
+                      {lowStockFruits.length} loại trái cây
+                    </h2>
+                    {lowStockFruits.length > 0 && (
+                      <small className="text-danger fw-semibold">
+                        Cần nhập: {lowStockFruits.map(f => f.name).join(', ')}
+                      </small>
+                    )}
+                  </div>
+                  <div className="fs-1">
+                    {lowStockFruits.length > 0 ? '⚠️' : '✅'}
+                  </div>
+                </div>
               </div>
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Giá bán (đ/kg)</label>
-                <input 
-                  type="number" 
-                  className="form-control" 
-                  placeholder="Ví dụ: 50000" 
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </div>
-              <div className="mb-3">
-                <label className="form-label fw-semibold">Số lượng kho (kg)</label>
-                <input 
-                  type="number" 
-                  step="0.1" 
-                  className="form-control" 
-                  placeholder="Ví dụ: 15.5" 
-                  value={stock}
-                  onChange={(e) => setStock(e.target.value)}
-                />
-              </div>
-              <button type="submit" className="btn btn-success w-100 fw-bold mt-2">
-                Thêm Vào Kho
-              </button>
-            </form>
-          </div>
-        </div>
+            </div>
 
-        {/* Right Column: Fruit Inventory List */}
-        <div className="col-12 col-lg-8">
-          <div className="card shadow-sm p-4">
-            <h4 className="text-dark fw-bold mb-4">Danh Sách Kho Hàng Hiện Tại</h4>
-            <div className="table-responsive">
-              <table className="table table-hover align-middle">
-                <thead className="table-success">
-                  <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Tên Trái Cây</th>
-                    <th scope="col">Giá Bán</th>
-                    <th scope="col">Tồn Kho</th>
-                    <th scope="col" className="text-center">Hành động</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fruits.map((fruit) => (
-                    <tr key={fruit.id}>
-                      <td className="fw-bold">#{fruit.id}</td>
-                      <td>{fruit.name}</td>
-                      <td className="text-danger fw-semibold">
-                        {fruit.price.toLocaleString('vi-VN')} đ
-                      </td>
-                      <td>
-                        <span className="badge bg-info text-dark fw-bold">
-                          {fruit.stock} kg
-                        </span>
-                      </td>
-                      <td className="text-center">
-                        {/* Edit Button triggers the Bootstrap Modal popup */}
-                        <button 
-                          className="btn btn-outline-warning btn-sm fw-bold px-3 me-2"
-                          data-bs-toggle="modal"
-                          data-bs-target="#editModal"
-                          onClick={() => openEditModal(fruit)}
-                        >
-                          Sửa
-                        </button>
-                        {/* Red Delete Button utilizing Bootstrap 5 classes */}
-                        <button 
-                          className="btn btn-outline-danger btn-sm fw-bold px-3"
-                          onClick={() => handleDelete(fruit.id, fruit.name)}
-                        >
-                          Xóa
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="col-12 col-md-5">
+              <div className="card h-100 shadow-sm bg-light border-warning">
+                <div className="card-body d-flex flex-column justify-content-center">
+                  <label htmlFor="globalThresholdInput" className="fw-bold text-dark mb-1">
+                    Mức cảnh báo chung (kg):
+                  </label>
+                  <div className="input-group">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      id="globalThresholdInput"
+                      className="form-control border-warning fw-bold"
+                      value={globalThreshold}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        const newThreshold = isNaN(val) ? 3.0 : val;
+                        setGlobalThreshold(newThreshold);
+                        localStorage.setItem('global_low_stock_threshold', newThreshold);
+                      }}
+                    />
+                    <span className="input-group-text bg-warning text-dark fw-bold">kg</span>
+                  </div>
+                  <small className="text-muted mt-1">Áp dụng cho các quả không đặt mức riêng.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="row g-5">
+            {/* Left Column: Add New Fruit Form */}
+            <div className="col-12 col-lg-4">
+              <div className="card shadow-sm p-4 border-success">
+                <h4 className="text-success fw-bold mb-4">Thêm Trái Cây Mới</h4>
+                <form onSubmit={handleSubmit}>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Tên trái cây</label>
+                    <input 
+                      type="text" 
+                      className="form-control" 
+                      placeholder="Ví dụ: Xoài Cát, Măng Cụt..." 
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Giá bán (đ/kg)</label>
+                    <input 
+                      type="number" 
+                      className="form-control" 
+                      placeholder="Ví dụ: 50000" 
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Số lượng kho (kg)</label>
+                    <input 
+                      type="number" 
+                      step="0.1" 
+                      className="form-control" 
+                      placeholder="Ví dụ: 15.5" 
+                      value={stock}
+                      onChange={(e) => setStock(e.target.value)}
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Mức cảnh báo riêng (kg) - Tùy chọn</label>
+                    <input 
+                      type="number" 
+                      step="0.1" 
+                      className="form-control" 
+                      placeholder={`Bỏ trống dùng mức chung (${globalThreshold} kg)`}
+                      value={lowStockThreshold}
+                      onChange={(e) => setLowStockThreshold(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-success w-100 fw-bold mt-2">
+                    Thêm Vào Kho
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* Right Column: Fruit Inventory List */}
+            <div className="col-12 col-lg-8">
+              <div className="card shadow-sm p-4">
+                <h4 className="text-dark fw-bold mb-4">Danh Sách Kho Hàng Hiện Tại</h4>
+                <div className="table-responsive">
+                  <table className="table table-hover align-middle">
+                    <thead className="table-success">
+                      <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Tên Trái Cây</th>
+                        <th scope="col">Giá Bán</th>
+                        <th scope="col">Tồn Kho</th>
+                        <th scope="col" className="text-center">Hành động</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fruits.map((fruit) => {
+                        const effectiveThreshold =
+                          fruit.low_stock_threshold !== null && fruit.low_stock_threshold !== undefined
+                            ? parseFloat(fruit.low_stock_threshold)
+                            : globalThreshold;
+                        const isLowStock = parseFloat(fruit.stock) < effectiveThreshold;
+
+                        return (
+                          <tr key={fruit.id} className={isLowStock ? 'table-danger fw-semibold' : ''}>
+                            <td className="fw-bold">#{fruit.id}</td>
+                            <td>
+                              {fruit.name}
+                              {isLowStock && (
+                                <span className="badge bg-danger ms-2">Sắp hết!</span>
+                              )}
+                              <div className="small text-muted fw-normal">
+                                Ngưỡng báo: {effectiveThreshold} kg {fruit.low_stock_threshold !== null && fruit.low_stock_threshold !== undefined ? '(Riêng)' : '(Chung)'}
+                              </div>
+                            </td>
+                            <td className="text-danger fw-semibold">
+                              {fruit.price.toLocaleString('vi-VN')} đ
+                            </td>
+                            <td>
+                              <span className={`badge ${isLowStock ? 'bg-danger' : 'bg-info text-dark'} fw-bold`}>
+                                {fruit.stock} kg
+                              </span>
+                            </td>
+                            <td className="text-center">
+                              <button 
+                                className="btn btn-outline-warning btn-sm fw-bold px-3 me-2"
+                                data-bs-toggle="modal"
+                                data-bs-target="#editModal"
+                                onClick={() => openEditModal(fruit)}
+                              >
+                                Sửa
+                              </button>
+                              <button 
+                                className="btn btn-outline-danger btn-sm fw-bold px-3"
+                                onClick={() => handleDelete(fruit.id, fruit.name)}
+                              >
+                                Xóa
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
       ) : (
         // Today's Revenue Report Dashboard
         <div>
@@ -539,6 +646,17 @@ function App() {
                         className="form-control" 
                         value={editStock}
                         onChange={(e) => setEditStock(e.target.value)}
+                      />
+                    </div>
+                    <div className="mb-3">
+                      <label className="form-label fw-semibold">Mức cảnh báo riêng (kg)</label>
+                      <input 
+                        type="number"
+                        step="0.1" 
+                        className="form-control" 
+                        placeholder={`Để trống để dùng mức chung (${globalThreshold} kg)`}
+                        value={editLowStockThreshold}
+                        onChange={(e) => setEditLowStockThreshold(e.target.value)}
                       />
                     </div>
                   </div>
