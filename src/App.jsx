@@ -279,6 +279,42 @@ function App() {
       });
   };
 
+    // Quick restock handler for low-stock items directly from the table
+  const handleQuickRestock = (fruit) => {
+    const input = window.prompt(
+      `Nhập thêm hàng cho "${fruit.name}" (Tồn kho hiện tại: ${fruit.stock} kg).\nNhập số kg mới lấy về:`
+    );
+
+    if (input === null) return; // Người dùng bấm Hủy
+
+    const addedKg = parseFloat(input);
+    if (isNaN(addedKg) || addedKg <= 0) {
+      alert("Vui lòng nhập số kg hợp lệ lớn hơn 0!");
+      return;
+    }
+
+    const newStock = parseFloat((parseFloat(fruit.stock) + addedKg).toFixed(1));
+
+    const updatedData = {
+      name: fruit.name,
+      price: parseInt(fruit.price),
+      stock: newStock,
+      low_stock_threshold: fruit.low_stock_threshold !== null ? parseFloat(fruit.low_stock_threshold) : null
+    };
+
+    axios.put(`${API_BASE_URL}/api/products/${fruit.id}`, updatedData)
+      .then(response => {
+        if (response.data.success) {
+          alert(`Đã nhập thêm ${addedKg} kg ${fruit.name} (Tổng kho mới: ${newStock} kg)!`);
+          fetchFruits();
+        }
+      })
+      .catch(error => {
+        console.error("Error quick restocking:", error);
+        alert("Có lỗi xảy ra khi nhập thêm hàng.");
+      });
+  };
+
     const handleAddExpense = (e) => {
     e.preventDefault();
     if (!expenseAmount || !expenseNote) {
@@ -579,6 +615,15 @@ function App() {
                               </span>
                             </td>
                             <td className="text-center">
+                              {/* Quick Restock button appears automatically when item is low on stock */}
+                              {isLowStock && (
+                                <button
+                                  className="btn btn-success btn-sm fw-bold px-2 me-2"
+                                  onClick={() => handleQuickRestock(fruit)}
+                                >
+                                  + Nhập thêm
+                                </button>
+                              )}
                               <button 
                                 className="btn btn-outline-warning btn-sm fw-bold px-3 me-2"
                                 data-bs-toggle="modal"
